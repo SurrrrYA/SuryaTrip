@@ -280,4 +280,4 @@ Duration: ~0.76s
 
 ---
 
-Copyright 2026 SuryaTrip. Sesuai spesifikasi Product Requirements Document Versi 1.0.
+
