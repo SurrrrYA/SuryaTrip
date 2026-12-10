@@ -1,0 +1,90 @@
+services:
+  # Laravel REST API Backend
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: suryatrip_backend
+    restart: unless-stopped
+    working_dir: /var/www/html
+    environment:
+      APP_NAME: SuryaTrip
+      APP_ENV: local
+      APP_KEY: "${APP_KEY:?APP_KEY is required in .env}"
+      APP_DEBUG: "true"
+      APP_URL: http://localhost:8000
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: "${DB_DATABASE:-suryatrip}"
+      DB_USERNAME: "${DB_USERNAME:-suryatrip_user}"
+      DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD is required in .env}"
+      SURYATRIP_WEBHOOK_SECRET: "${SURYATRIP_WEBHOOK_SECRET:?SURYATRIP_WEBHOOK_SECRET is required in .env}"
+    volumes:
+      - ./backend:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - suryatrip_network
+
+  # Nginx Web Server for Backend API
+  nginx:
+    image: nginx:alpine
+    container_name: suryatrip_nginx
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./backend:/var/www/html
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - backend
+    networks:
+      - suryatrip_network
+
+  # PostgreSQL Database
+  db:
+    image: postgres:16-alpine
+    container_name: suryatrip_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${DB_DATABASE:-suryatrip}"
+      POSTGRES_USER: "${DB_USERNAME:-suryatrip_user}"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD is required in .env}"
+    ports:
+      - "5432:5432"
+    volumes:
+      - suryatrip_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-suryatrip_user} -d ${DB_DATABASE:-suryatrip}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - suryatrip_network
+
+  # React Vite Frontend Client
+  frontend:
+    image: node:22-alpine
+    container_name: suryatrip_frontend
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    depends_on:
+      - backend
+    networks:
+      - suryatrip_network
+
+volumes:
+  suryatrip_pgdata:
+    driver: local
+
+networks:
+  suryatrip_network:
+    driver: bridge
